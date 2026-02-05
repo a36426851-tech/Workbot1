@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Universal AI Chat</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        gemini: {
+                            50: '#f0f4f9',
+                            100: '#e1e7ee',
+                            800: '#1e1f20',
+                            900: '#131314',
+                            accent: '#4285f4'
+                        }
+                    },
+                    animation: {
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <style>
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .dark ::-webkit-scrollbar-thumb { background: #475569; }
+        
+        /* Markdown Styles */
+        .prose pre { background: #1e1e1e !important; padding: 1rem; border-radius: 0.5rem; overflow-x: auto; }
+        .prose code { color: #ef4444; background: rgba(0,0,0,0.05); padding: 2px 4px; border-radius: 4px; font-size: 0.9em; }
+        .dark .prose code { color: #93c5fd; background: rgba(255,255,255,0.1); }
+        .prose p { margin-bottom: 0.75rem; line-height: 1.6; }
+        .prose ul { list-style-type: disc; padding-left: 1.5rem; margin-bottom: 0.75rem; }
+        .prose ol { list-style-type: decimal; padding-left: 1.5rem; margin-bottom: 0.75rem; }
+        
+        /* Loader */
+        #loading { position: fixed; inset: 0; background: #ffffff; z-index: 9999; display: flex; justify-content: center; align-items: center; font-family: sans-serif; font-weight: 500; transition: opacity 0.5s ease; }
+        .dark #loading { background: #131314; color: white; }
+        
+        /* Mobile Input Fix */
+        .dvh-screen { height: 100vh; height: 100dvh; }
+    </style>
+</head>
+<body class="bg-white dark:bg-gemini-900 text-gray-800 dark:text-gray-200 overflow-hidden font-sans">
+
+    <div id="loading">
+        <div class="flex flex-col items-center gap-4">
+            <div class="w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+            <span>Initializing Interface...</span>
+        </div>
+    </div>
+
+    <div id="app" class="flex dvh-screen w-full relative">
+        
+        <aside id="sidebar" class="absolute md:relative z-40 w-72 h-full bg-gemini-50 dark:bg-gemini-800 transform -translate-x-full md:translate-x-0 transition-transform duration-300 flex flex-col border-r border-gray-200 dark:border-gray-700 shadow-xl md:shadow-none">
+            
+            <div class="p-4 flex items-center justify-between">
+                <button onclick="toggleSidebar()" class="md:hidden p-2 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-full">
+                    <i class="ph ph-x text-xl"></i>
+                </button>
+                <div onclick="createNewChat()" class="cursor-pointer flex items-center gap-2 px-4 py-2 bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 rounded-lg hover:opacity-80 transition w-full justify-center md:w-auto">
+                    <i class="ph ph-plus text-lg"></i>
+                    <span class="font-medium">New Chat</span>
+                </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto px-2" id="chat-history">
+                </div>
+
+            <div class="p-4 border-t border-gray-200 dark:border-gray-700">
+                <button onclick="openSettings()" class="flex items-center gap-3 w-full p-2 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition">
+                    <i class="ph ph-gear text-xl"></i>
+                    <span>Settings</span>
+                </button>
+                <button onclick="toggleDarkMode()" class="flex items-center gap-3 w-full p-2 mt-1 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition">
+                    <i class="ph ph-moon text-xl" id="theme-icon"></i>
+                    <span id="theme-text">Dark Mode</span>
+                </button>
+            </div>
+        </aside>
+
+        <main class="flex-1 flex flex-col h-full relative w-full bg-white dark:bg-gemini-900">
+            
+            <header class="flex items-center justify-between p-3 border-b border-gray-100 dark:border-gray-800 md:hidden">
+                <button onclick="toggleSidebar()" class="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full">
+                    <i class="ph ph-list text-xl"></i>
+                </button>
+                <span class="font-medium text-sm text-gray-500" id="header-model-name">DeepSeek R1</span>
+                <div class="w-8"></div> </header>
+            
+            <div id="chat-container" class="flex-1 overflow-y-auto p-4 md:p-8 space-y-6 scroll-smooth">
+                <div id="welcome-screen" class="h-full flex flex-col items-center justify-center opacity-50 select-none">
+                    <i class="ph ph-sparkle text-6xl mb-4 text-blue-400"></i>
+                    <h1 class="text-2xl font-semibold mb-2">How can I help you today?</h1>
+                    <p class="text-sm">Configure your API key in settings to start.</p>
+                </div>
+            </div>
+
+            <div class="p-4 bg-white dark:bg-gemini-900 border-t border-gray-100 dark:border-gray-800 w-full max-w-4xl mx-auto">
+                <div class="relative bg-gemini-50 dark:bg-gemini-800 rounded-3xl border border-gray-200 dark:border-gray-700 focus-within:ring-2 focus-within:ring-blue-500/50 transition-all">
+                    <textarea 
+                        id="user-input" 
+                        rows="1" 
+                        placeholder="Message AI..." 
+                        class="w-full bg-transparent border-none text-gray-800 dark:text-gray-100 p-4 pr-12 focus:ring-0 resize-none max-h-48 overflow-y-auto"
+                        oninput="autoResize(this)"
+                        onkeydown="handleEnter(event)"
+                    ></textarea>
+                    
+                    <button 
+                        id="send-btn" 
+                        onclick="sendMessage()"
+                        class="absolute right-2 bottom-2 p-2 bg-blue-600 text-white rounded-full hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                    >
+                        <i class="ph ph-paper-plane-right text-lg"></i>
+                    </button>
+                </div>
+                <div class="text-center mt-2 text-xs text-gray-400">
+                    AI can make mistakes. Check important info.
+                </div>
+            </div>
+        </main>
+
+        <div id="sidebar-overlay" onclick="toggleSidebar()" class="fixed inset-0 bg-black/50 z-30 hidden md:hidden glass"></div>
+    </div>
+
+    <div id="settings-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 hidden backdrop-blur-sm">
+        <div class="bg-white dark:bg-gemini-800 rounded-2xl w-full max-w-md p-6 m-4 shadow-2xl transform transition-all scale-100">
+            <h2 class="text-xl font-bold mb-4 flex items-center gap-2">
+                <i class="ph ph-sliders"></i> Settings
+            </h2>
+            
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium mb-1 text-gray-600 dark:text-gray-400">OpenRouter API Key</label>
+                    <input type="password" id="api-key" class="w-full p-2 rounded-lg border dark:border-gray-600 bg-gray-50 dark:bg-gray-700 focus:ring-2 focus:ring-blue-500 outline-none transition" placeholder="sk-or-...">
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium mb-1 text-gray-600 dark:text-gray-400">Model Name</label>
+                    <input type="text" id="model-name" class="w-full p-2 rounded-lg border dark:border-gray-600 bg-gray-50 dark:bg-gray-700 focus:ring-2 focus:ring-blue-500 outline-none transition" value="deepseek/deepseek-r1:free">
+                    <p class="text-xs text-gray-500 mt-1">Try: google/gemini-2.0-flash-lite-preview-02-05:free</p>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium mb-1 text-gray-600 dark:text-gray-400">System Prompt</label>
+                    <textarea id="system-prompt" rows="3" class="w-full p-2 rounded-lg border dark:border-gray-600 bg-gray-50 dark:bg-gray-700 focus:ring-2 focus:ring-blue-500 outline-none transition" placeholder="You are a helpful assistant..."></textarea>
+                </div>
+            </div>
+
+            <div class="flex justify-end gap-3 mt-6">
+                <button onclick="closeSettings()" class="px-4 py-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition">Cancel</button>
+                <button onclick="saveSettings()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition shadow-lg">Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ------------------------------------------------------------------
+         * STATE MANAGEMENT
+         * ------------------------------------------------------------------
+         */
+        const state = {
+            apiKey: '',
+            model: 'deepseek/deepseek-r1:free',
+            systemPrompt: 'You are a helpful, clever, and expert AI assistant.',
+            chats: [],
+            currentChatId: null,
+            isGenerating: false,
+            darkMode: false
+        };
+
+        const DOM = {
+            app: document.getElementById('app'),
+            loading: document.getElementById('loading'),
+            sidebar: document.getElementById('sidebar'),
+            sidebarOverlay: document.getElementById('sidebar-overlay'),
+            chatHistory: document.getElementById('chat-history'),
+            chatContainer: document.getElementById('chat-container'),
+            userInput: document.getElementById('user-input'),
+            sendBtn: document.getElementById('send-btn'),
+            settingsModal: document.getElementById('settings-modal'),
+            welcomeScreen: document.getElementById('welcome-screen'),
+            inputs: {
+                apiKey: document.getElementById('api-key'),
+                model: document.getElementById('model-name'),
+                systemPrompt: document.getElementById('system-prompt')
+            }
+        };
+
+        /**
+         * ------------------------------------------------------------------
+         * INITIALIZATION & PERSISTENCE
+         * ------------------------------------------------------------------
+         */
+        function init() {
+            // Load Settings
+            state.apiKey = localStorage.getItem('or_api_key') || '';
+            state.model = localStorage.getItem('or_model') || state.model;
+            state.systemPrompt = localStorage.getItem('or_sys_prompt') || state.systemPrompt;
+            state.darkMode = localStorage.getItem('or_dark_mode') === 'true';
+
+            // Load Chats
+            const savedChats = localStorage.getItem('or_chats');
+            if (savedChats) {
+                state.chats = JSON.parse(savedChats);
+            }
+
+            // Apply Theme
+            if (state.darkMode) {
+                document.documentElement.classList.add('dark');
+                document.getElementById('theme-icon').classList.replace('ph-moon', 'ph-sun');
+                document.getElementById('theme-text').innerText = "Light Mode";
+            }
+
+            // Fill Settings Modal inputs
+            DOM.inputs.apiKey.value = state.apiKey;
+            DOM.inputs.model.value = state.model;
+            DOM.inputs.systemPrompt.value = state.systemPrompt;
+
+            // Render
+            renderChatList();
+            
+            // If chats exist, load the most recent one, else start new
+            if (state.chats.length > 0) {
+                loadChat(state.chats[0].id);
+            } else {
+                createNewChat();
+            }
+
+            // Remove Loader
+            setTimeout(() => {
+                DOM.loading.style.opacity = '0';
+                setTimeout(() => DOM.loading.remove(), 500);
+            }, 500);
+
+            // Marked Config
+            marked.setOptions({
+                highlight: function(code, lang) {
+                    const language = hljs.getLanguage(lang) ? lang : 'plaintext';
+                    return hljs.highlight(code, { language }).value;
+                }
+            });
+        }
+
+        function saveState() {
+            localStorage.setItem('or_chats', JSON.stringify(state.chats));
+        }
+
+        /**
+         * ------------------------------------------------------------------
+         * UI ACTIONS & RENDERING
+         * ------------------------------------------------------------------
+         */
+        function toggleSidebar() {
+            const sidebar = DOM.sidebar;
+            const overlay = DOM.sidebarOverlay;
+            
+            if (sidebar.classList.contains('-translate-x-full')) {
+                sidebar.classList.remove('-translate-x-full');
+                overlay.classList.remove('hidden');
+            } else {
+                sidebar.classList.add('-translate-x-full');
+                overlay.classList.add('hidden');
+            }
+        }
+
+        function toggleDarkMode() {
+            state.darkMode = !state.darkMode;
+            localStorage.setItem('or_dark_mode', state.darkMode);
+            document.documentElement.classList.toggle('dark');
+            
+            const icon = document.getElementById('theme-icon');
+            const text = document.getElementById('theme-text');
+            
+            if (state.darkMode) {
+                icon.classList.replace('ph-moon', 'ph-sun');
+                text.innerText = "Light Mode";
+            } else {
+                icon.classList.replace('ph-sun', 'ph-moon');
+                text.innerText = "Dark Mode";
+            }
+        }
+
+        function autoResize(textarea) {
+            textarea.style.height = 'auto';
+            textarea.style.height = textarea.scrollHeight + 'px';
+        }
+
+        function renderChatList() {
+            DOM.chatHistory.innerHTML = '';
+            
+            const groups = { today: [], yesterday: [], older: [] };
+            const now = new Date();
+
+            state.chats.forEach(chat => {
+                const date = new Date(chat.updatedAt);
+                const diffTime = Math.abs(now - date);
+                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); 
+
+                if (diffDays <= 1) groups.today.push(chat);
+                else if (diffDays <= 2) groups.yesterday.push(chat);
+                else groups.older.push(chat);
+            });
+
+            // Helper to render a group
+            const renderGroup = (label, chats) => {
+                if (chats.length === 0) return;
+                
+                const labelEl = document.createElement('div');
+                labelEl.className = "text-xs font-bold text-gray-400 uppercase mt-4 mb-2 px-2";
+                labelEl.innerText = label;
+                DOM.chatHistory.appendChild(labelEl);
+
+                chats.forEach(chat => {
+                    const div = document.createElement('div');
+                    const isActive = chat.id === state.currentChatId;
+                    div.className = `group flex items-center justify-between p-2 rounded-lg cursor-pointer transition text-sm ${isActive ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300' : 'hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300'}`;
+                    
+                    div.onclick = () => loadChat(chat.id);
+                    
+                    div.innerHTML = `
+                        <div class="truncate flex-1 pr-2 flex items-center gap-2">
+                            <i class="ph ph-chat-circle"></i>
+                            <span class="truncate">${escapeHtml(chat.title)}</span>
+                        </div>
+                        <div class="opacity-0 group-hover:opacity-100 flex gap-1">
+                            <button onclick="event.stopPropagation(); renameChat('${chat.id}')" class="p-1 hover:text-blue-500"><i class="ph ph-pencil"></i></button>
+                            <button onclick="event.stopPropagation(); deleteChat('${chat.id}')" class="p-1 hover:text-red-500"><i class="ph ph-trash"></i></button>
+                        </div>
+                    `;
+                    DOM.chatHistory.appendChild(div);
+                });
+            };
+
+            renderGroup("Recent", groups.today);
+            renderGroup("Yesterday", groups.yesterday);
+            renderGroup("Older", groups.older);
+        }
+
+        function renderMessages() {
+            const chat = state.chats.find(c => c.id === state.currentChatId);
+            DOM.chatContainer.innerHTML = '';
+
+            if (!chat || chat.messages.length === 0) {
+                DOM.chatContainer.appendChild(DOM.welcomeScreen);
+                return;
+            }
+
+            chat.messages.forEach(msg => {
+                appendMessageToDOM(msg.role, msg.content, false);
+            });
+            
+            scrollToBottom();
+        }
+
+        function appendMessageToDOM(role, content, animate = false) {
+            const isUser = role === 'user';
+            const div = document.createElement('div');
+            div.className = `flex w-full ${isUser ? 'justify-end' : 'justify-start'}`;
+            
+            // Format Content
+            let formattedContent = '';
+            if (isUser) {
+                formattedContent = `<div class="bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-200 py-2 px-4 rounded-2xl rounded-tr-sm max-w-[85%] whitespace-pre-wrap">${escapeHtml(content)}</div>`;
+            } else {
+                const parsedMarkdown = marked.parse(content);
+                formattedContent = `
+                    <div class="flex gap-4 max-w-3xl w-full">
+                        <div class="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 flex items-center justify-center flex-shrink-0 text-white text-xs">
+                            <i class="ph ph-sparkle-fill"></i>
+                        </div>
+                        <div class="prose dark:prose-invert max-w-full flex-1 min-w-0 overflow-hidden leading-relaxed text-gray-800 dark:text-gray-200">
+                            ${parsedMarkdown}
+                        </div>
+                    </div>
+                `;
+            }
+
+            div.innerHTML = formattedContent;
+            DOM.chatContainer.appendChild(div);
+            
+            // Syntax Highlighting for new code blocks
+            if (!isUser) {
+                div.querySelectorAll('pre code').forEach((block) => {
+                    hljs.highlightElement(block);
+                });
+            }
+
+            if (animate) scrollToBottom();
+        }
+
+        function scrollToBottom() {
+            DOM.chatContainer.scrollTop = DOM.chatContainer.scrollHeight;
+        }
+
+        /**
+         * ------------------------------------------------------------------
+         * CHAT L
